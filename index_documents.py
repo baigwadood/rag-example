@@ -11,7 +11,6 @@ from dotenv import load_dotenv
 # Load the environment variables from the .env file
 load_dotenv()
 
-from transformers import AutoTokenizer
 from langchain.document_loaders import PyPDFLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.embeddings import HuggingFaceEmbeddings
@@ -22,6 +21,8 @@ from langchain.vectorstores.pgvector import PGVector
 SOURCE_DOCUMENTS = ["source_documents/5008_Federalist Papers.pdf"]
 COLLECTION_NAME = "doc_index"
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "200"))
 
 
 def main():
@@ -42,14 +43,13 @@ def ingest_docs(source_documents):
 
 
 def pdf_to_chunks(pdf_file):
-    # Use the tokenizer from the embedding model to determine the chunk size
-    # so that chunks don't get truncated.
-    tokenizer = AutoTokenizer.from_pretrained("sentence-transformers/all-MiniLM-L6-v2")
-    text_splitter = RecursiveCharacterTextSplitter.from_huggingface_tokenizer(
-        tokenizer,
+    # Chunk granularity is configurable through the CHUNK_SIZE and
+    # CHUNK_OVERLAP environment variables. The splitter preserves the
+    # source file and page number metadata on each chunk.
+    text_splitter = RecursiveCharacterTextSplitter(
         separators=["\n \n", "\n\n", "\n", " ", ""],
-        chunk_size=512,
-        chunk_overlap=0,
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
     )
     loader = PyPDFLoader(pdf_file)
     docs = loader.load_and_split(text_splitter)
