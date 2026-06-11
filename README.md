@@ -104,17 +104,20 @@ embeddings, so you will see this same model used in the Testing
 Retrieval section and in the full retrieval chain and chatbot.
 
 The code for converting the PDF document into text and breaking it
-into page-level chunks is in
+into configurable-sized chunks is in
 [`index_documents.py`](index_documents.py):
 
 ```{python}
 from langchain.document_loaders import PyPDFLoader
+from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.embeddings import HuggingFaceEmbeddings
 from langchain.vectorstores import Chroma
 
 SOURCE_DOCUMENTS = ["source_documents/5008_Federalist Papers.pdf"]
 COLLECTION_NAME = "doc_index"
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "200"))
 PERSIST_DIR = "doc_index"
 
 def main():
@@ -128,8 +131,13 @@ def main():
     db.persist()
 
 def pdf_to_chunks(pdf_file):
+    text_splitter = RecursiveCharacterTextSplitter(
+        separators=["\n \n", "\n\n", "\n", " ", ""],
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+    )
     loader = PyPDFLoader(pdf_file)
-    docs = loader.load_and_split()
+    docs = loader.load_and_split(text_splitter)
     return docs
 
 def generate_embed_index(docs, collection_name, persist_dir):
@@ -140,6 +148,20 @@ def generate_embed_index(docs, collection_name, persist_dir):
                                persist_directory=persist_dir)
     return db
 ```
+
+The chunking behavior is configurable through two optional environment
+variables (set them in your `.env` file, see
+[`.env.default`](.env.default)):
+
+- `CHUNK_SIZE` &mdash; the maximum number of characters per chunk
+  (default: `1000`)
+- `CHUNK_OVERLAP` &mdash; the number of characters of overlap between
+  consecutive chunks (default: `200`)
+
+Smaller chunks give more precise retrieval matches, while larger
+chunks provide more context to the LLM. Overlap helps avoid losing
+information at chunk boundaries. After changing these values, re-run
+`index_documents.py` to rebuild the index.
 
 Running the [`index_documents.py`](index_documents.py) program will
 create the `doc_index` directory with persisted vector
